@@ -1,0 +1,14 @@
+[package]
+name = "archmap"
+version = "0.1.0"
+edition = "2021"
+description = "Codebase architecture mapper in Rust with import extraction for Rust, Go, Python, and TypeScript, dependency graph layers, cycle detection, coupling hotspots, and diagram export."
+license = "MIT"
+readme = "README.md"
+
+# No external crates on purpose: the source scanners, graph algorithms,
+# JSON handling, and diagram renderers are built on the standard library
+# so builds stay reproducible offline.
+
+[profile.release]
+opt-level = 3

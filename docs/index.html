@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>archmap live demo</title>
+<meta name="description" content="Codebase architecture mapper in Rust: dependency layers, cycles, layer violations, coupling hotspots, and diagram export for Rust, Go, Python, and TypeScript.">
+<style>
+  :root{
+    --ink:#141b34; --muted:#55618a; --card:#ffffff; --line:#d9e0f4;
+    --violet:#6d4bd8; --cyan:#0e9bb5; --coral:#e4572e; --green:#1e8449;
+    --bg:#f4f6ff; --shadow:0 10px 30px rgba(31,42,94,.12);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);line-height:1.55}
+  a{color:var(--violet)}
+  a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--cyan);outline-offset:2px;border-radius:6px}
+  .hero{position:relative;overflow:hidden;color:#fff;padding:3.2rem 1.25rem 2.6rem;
+    background:linear-gradient(120deg,#141b34 0%,#3b2a8f 48%,#0e7d99 100%)}
+  .hero::before,.hero::after{content:"";position:absolute;border-radius:50%;filter:blur(2px);opacity:.5}
+  .hero::before{width:340px;height:340px;right:-90px;top:-140px;background:radial-gradient(circle,#7dd8f0,transparent 70%)}
+  .hero::after{width:280px;height:280px;left:-70px;bottom:-150px;background:radial-gradient(circle,#b79cff,transparent 70%)}
+  .wrap{max-width:1080px;margin:0 auto;position:relative;z-index:1}
+  .eyebrow{letter-spacing:.14em;text-transform:uppercase;font-size:.78rem;font-weight:700;color:#aee6f5;margin:0 0 .5rem}
+  h1{margin:0 0 .6rem;font-size:clamp(2.2rem,6vw,3.4rem);line-height:1.05}
+  .value{max-width:44rem;font-size:1.12rem;color:#e6e9ff;margin:0 0 1.4rem}
+  .hero-actions{display:flex;flex-wrap:wrap;gap:.7rem}
+  .btn{display:inline-block;border:0;cursor:pointer;font:inherit;font-weight:650;padding:.65rem 1.1rem;border-radius:999px;
+    background:#fff;color:#2a1e6e;text-decoration:none;transition:transform .15s ease,box-shadow .15s ease}
+  .btn:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(0,0,0,.25)}
+  .btn.ghost{background:transparent;color:#fff;border:2px solid rgba(255,255,255,.75)}
+  main{max-width:1080px;margin:0 auto;padding:1.5rem 1.25rem 3rem}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1rem;margin:-2.2rem 0 1.5rem;position:relative;z-index:2}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:1rem 1.1rem}
+  .stat .num{font-size:2rem;font-weight:800;line-height:1;background:linear-gradient(90deg,var(--violet),var(--cyan));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .stat .label{color:var(--muted);font-size:.9rem;margin-top:.35rem}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:1.25rem;margin:0 0 1.5rem}
+  .card h2{margin:.1rem 0 .8rem;font-size:1.35rem}
+  .card p{color:var(--muted)}
+  .presets{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem}
+  .preset{border:2px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:.5rem 1rem;font:inherit;font-weight:650;cursor:pointer}
+  .preset[aria-pressed="true"]{background:linear-gradient(90deg,var(--violet),var(--cyan));color:#fff;border-color:transparent}
+  .toggle{display:inline-flex;align-items:center;gap:.5rem;font-weight:600;cursor:pointer}
+  .graph-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:#fbfcff;padding:.5rem}
+  .graph-scroll svg{display:block;min-width:760px;width:100%;height:auto}
+  .legend{display:flex;flex-wrap:wrap;gap:1rem;color:var(--muted);font-size:.92rem;margin-top:.7rem}
+  .swatch{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:.35rem;border:2px solid}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem}
+  .hotspot{border:1px solid var(--line);border-radius:14px;padding:1rem;background:linear-gradient(180deg,#fff,#f7f9ff)}
+  .hotspot code{font-family:ui-monospace,SFMono-Regular,monospace;font-size:.92rem;word-break:break-all}
+  .bar{height:10px;border-radius:999px;background:#e6ebfb;overflow:hidden;margin:.6rem 0}
+  .bar span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--cyan),var(--violet));transition:width .6s ease}
+  .hotspot .why{color:var(--muted);font-size:.92rem;margin:0}
+  .score{font-weight:800;color:var(--violet)}
+  .layer-row{display:grid;grid-template-columns:150px 1fr 3rem;gap:.8rem;align-items:center;margin:.45rem 0}
+  .layer-row .bar{margin:0}
+  label.search{display:block;font-weight:650;margin-bottom:.4rem}
+  input[type="search"]{width:100%;font:inherit;padding:.6rem .8rem;border:2px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+  table{width:100%;border-collapse:collapse;margin-top:1rem;font-size:.95rem}
+  th,td{text-align:left;padding:.5rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-size:.85rem;text-transform:uppercase;letter-spacing:.06em}
+  td code{font-family:ui-monospace,SFMono-Regular,monospace;font-size:.88rem;word-break:break-all}
+  .pill{display:inline-block;padding:.1rem .55rem;border-radius:999px;font-size:.8rem;font-weight:700;border:1.5px solid}
+  .pill.cycle{color:#922b21;border-color:#e6b0aa;background:#fdecea}
+  .pill.entry{color:#145a32;border-color:#a9dfbf;background:#eafaf1}
+  .pill.orphan{color:#7d6608;border-color:#f5e08c;background:#fef9e7}
+  .pill.layer{color:#2a1e6e;border-color:#c9bdf5;background:#f1edfd}
+  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}
+  .step{border-left:4px solid var(--cyan);padding:.2rem 0 .2rem 1rem}
+  .step strong{display:block;margin-bottom:.25rem}
+  .step p{margin:0}
+  footer{color:var(--muted);text-align:center;padding:0 1.25rem 2.5rem}
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none !important;animation:none !important}
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Rust &middot; zero external crates</p>
+    <h1>archmap</h1>
+    <p class="value">Point it at a repository and see the architecture you actually have:
+      dependency layers, cycles, layer violations, coupling hotspots, entrypoints, and
+      orphans across Rust, Go, Python, and TypeScript, with Mermaid, DOT, and SVG diagram export.</p>
+    <div class="hero-actions">
+      <a class="btn" href="https://github.com/mekala27-45/archmap">View the repository</a>
+      <a class="btn ghost" href="#demo">Try the live demo</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="stats" aria-label="Sample scan summary">
+    <div class="stat"><div class="num" id="stat-modules">22</div><div class="label">modules scanned</div></div>
+    <div class="stat"><div class="num" id="stat-edges">22</div><div class="label">internal edges</div></div>
+    <div class="stat"><div class="num" id="stat-cycles">1</div><div class="label">dependency cycles</div></div>
+    <div class="stat"><div class="num" id="stat-violations">2</div><div class="label">layer violations</div></div>
+    <div class="stat"><div class="num" id="stat-score">78</div><div class="label">health score of 100</div></div>
+  </section>
+
+  <section class="card" id="demo">
+    <h2>Dependency graph by depth</h2>
+    <p id="preset-summary" aria-live="polite"></p>
+    <div class="presets" role="group" aria-label="Sample codebases">
+      <button type="button" class="preset" data-preset="planted" aria-pressed="true">Planted shop, 4 languages</button>
+      <button type="button" class="preset" data-preset="clean" aria-pressed="false">Clean sample repo</button>
+      <button type="button" class="preset" data-preset="cyclic" aria-pressed="false">Cyclic service mess</button>
+    </div>
+    <label class="toggle">
+      <input type="checkbox" id="highlight-cycles">
+      Highlight cycle members only
+    </label>
+    <div class="graph-scroll" id="graph" role="img" aria-label="Module dependency graph grouped by dependency depth"></div>
+    <div class="legend">
+      <span><span class="swatch" style="border-color:#c0392b;background:#fdecea"></span>cycle member</span>
+      <span><span class="swatch" style="border-color:#1e8449;background:#eafaf1"></span>entrypoint</span>
+      <span><span class="swatch" style="border-color:#8ea2c9;background:#fff"></span>module</span>
+      <span>Arrows point from a module to what it depends on. Depth 0 is foundation.</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Coupling hotspots</h2>
+    <p>Ranked by dependents, dependencies, cycle membership, violation contact, size, and
+      coupling distance. The reasons travel with every score.</p>
+    <div class="grid" id="hotspots"></div>
+  </section>
+
+  <section class="card">
+    <h2>Architecture layers</h2>
+    <p>Classified from directory names, deepest match first. Domain depends on no other named
+      layer, application depends on domain, presentation depends on application and domain,
+      and infrastructure depends on domain and application.</p>
+    <div id="layers"></div>
+  </section>
+
+  <section class="card">
+    <h2>Modules</h2>
+    <label class="search" for="module-search">Filter modules by path or layer</label>
+    <input type="search" id="module-search" placeholder="Try domain, checkout, or web">
+    <p id="module-count" aria-live="polite"></p>
+    <table>
+      <thead><tr><th>Module</th><th>Depth</th><th>Layer</th><th>Flags</th></tr></thead>
+      <tbody id="module-rows"></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>How it works</h2>
+    <div class="steps">
+      <div class="step"><strong>1. Scan</strong><p>Sorted walk over Rust, Go, Python, and TypeScript sources, skipping build and dependency directories. Partial scans refuse with every problem listed.</p></div>
+      <div class="step"><strong>2. Extract and resolve</strong><p>Imports per language, comments stripped first, then longest prefix resolution into internal files, external dependencies, or named unresolved imports.</p></div>
+      <div class="step"><strong>3. Analyze</strong><p>Tarjan components for cycles, condensed depth for layers, clean architecture violation rules, and fan-in, fan-out, instability, and abstractness per module.</p></div>
+      <div class="step"><strong>4. Report</strong><p>Text, Markdown, JSON, and HTML reports plus Mermaid, DOT, and SVG diagrams. Same tree, same bytes, every run.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>archmap by Ajay Mekala &middot; <a href="https://github.com/mekala27-45/archmap">github.com/mekala27-45/archmap</a></p>
+</footer>
+
+<script>
+"use strict";
+// Sample data matches the verified demo run: 22 modules, 22 edges,
+// 1 cycle, 2 violations, health 78. The clean preset matches
+// examples/sample-repo at 9 modules, 10 edges, health 100.
+var PRESETS = {
+  planted: {
+    summary: "Planted shop across Rust, Go, Python, and TypeScript. One cycle between checkout and notify, two domain to infrastructure violations, two orphans, one isolated module, max depth 5, health 78 of 100.",
+    stats: { modules: 22, edges: 22, cycles: 1, violations: 2, score: 78 },
+    nodes: [
+      ["src/main.rs", 5, "unclassified", "entry"],
+      ["src/api/routes.rs", 4, "presentation", ""],
+      ["src/application/checkout.rs", 3, "application", "cycle"],
+      ["src/application/notify.rs", 3, "application", "cycle"],
+      ["src/domain/report.rs", 3, "domain", "orphan"],
+      ["web/index.ts", 3, "presentation", "entry"],
+      ["app/main.py", 2, "application", "entry"],
+      ["cmd/server/main.go", 2, "presentation", "entry"],
+      ["src/domain/repository.rs", 2, "domain", ""],
+      ["src/infrastructure/db.rs", 2, "infrastructure", ""],
+      ["web/ui/page.tsx", 2, "presentation", ""],
+      ["internal/orders/orders.go", 1, "unclassified", ""],
+      ["services/billing.py", 1, "application", ""],
+      ["src/domain/order.rs", 1, "domain", ""],
+      ["web/domain/legacy.ts", 1, "domain", "orphan"],
+      ["web/services/cartService.ts", 1, "application", ""],
+      ["domain/invoice.py", 0, "domain", ""],
+      ["internal/pricing/pricing.go", 0, "unclassified", ""],
+      ["src/domain/pricing.rs", 0, "domain", ""],
+      ["src/legacy/orphan.rs", 0, "unclassified", "isolated"],
+      ["web/domain/cart.ts", 0, "domain", ""],
+      ["web/infrastructure/storage.ts", 0, "infrastructure", ""]
+    ],
+    edges: [
+      ["src/main.rs", "src/api/routes.rs"], ["src/main.rs", "src/domain/order.rs"],
+      ["src/api/routes.rs", "src/application/checkout.rs"], ["src/api/routes.rs", "src/domain/order.rs"],
+      ["src/application/checkout.rs", "src/domain/order.rs"], ["src/application/checkout.rs", "src/domain/pricing.rs"],
+      ["src/application/checkout.rs", "src/domain/repository.rs"], ["src/application/checkout.rs", "src/application/notify.rs"],
+      ["src/application/notify.rs", "src/application/checkout.rs"],
+      ["src/domain/order.rs", "src/domain/pricing.rs"],
+      ["src/domain/repository.rs", "src/domain/order.rs"],
+      ["src/domain/report.rs", "src/infrastructure/db.rs"],
+      ["src/infrastructure/db.rs", "src/domain/order.rs"],
+      ["cmd/server/main.go", "internal/orders/orders.go"],
+      ["internal/orders/orders.go", "internal/pricing/pricing.go"],
+      ["app/main.py", "services/billing.py"], ["app/main.py", "domain/invoice.py"],
+      ["services/billing.py", "domain/invoice.py"],
+      ["web/index.ts", "web/ui/page.tsx"],
+      ["web/ui/page.tsx", "web/services/cartService.ts"],
+      ["web/services/cartService.ts", "web/domain/cart.ts"],
+      ["web/domain/legacy.ts", "web/infrastructure/storage.ts"]
+    ],
+    hotspots: [
+      ["src/application/checkout.rs", 24.0, "Depends on 4 modules and sits inside the checkout and notify cycle. Fan-in 2, fan-out 4."],
+      ["src/domain/order.rs", 17.0, "5 modules depend on it. Fan-in 5, fan-out 1, instability 0.17."],
+      ["src/application/notify.rs", 15.0, "Sits inside the checkout and notify cycle. Fan-in 1, fan-out 1."]
+    ]
+  },
+  clean: {
+    summary: "Clean sample repository. No cycles, no violations, no orphans, max depth 4, health 100 of 100.",
+    stats: { modules: 9, edges: 10, cycles: 0, violations: 0, score: 100 },
+    nodes: [
+      ["src/main.rs", 4, "unclassified", "entry"],
+      ["src/api/routes.rs", 3, "presentation", ""],
+      ["web/index.ts", 3, "presentation", "entry"],
+      ["src/application/checkout.rs", 2, "application", ""],
+      ["web/ui/page.tsx", 2, "presentation", ""],
+      ["src/domain/order.rs", 1, "domain", ""],
+      ["web/services/cartService.ts", 1, "application", ""],
+      ["src/domain/pricing.rs", 0, "domain", ""],
+      ["web/domain/cart.ts", 0, "domain", ""]
+    ],
+    edges: [
+      ["src/main.rs", "src/api/routes.rs"], ["src/main.rs", "src/domain/order.rs"],
+      ["src/api/routes.rs", "src/application/checkout.rs"], ["src/api/routes.rs", "src/domain/order.rs"],
+      ["src/application/checkout.rs", "src/domain/order.rs"], ["src/application/checkout.rs", "src/domain/pricing.rs"],
+      ["src/domain/order.rs", "src/domain/pricing.rs"],
+      ["web/index.ts", "web/ui/page.tsx"],
+      ["web/ui/page.tsx", "web/services/cartService.ts"],
+      ["web/services/cartService.ts", "web/domain/cart.ts"]
+    ],
+    hotspots: [
+      ["src/domain/order.rs", 11.0, "3 modules depend on it. Fan-in 3, fan-out 1."],
+      ["src/api/routes.rs", 7.0, "Fan-in 1, fan-out 2, bridging presentation to application and domain."],
+      ["src/application/checkout.rs", 7.0, "Fan-in 1, fan-out 2, application depending on domain only."]
+    ]
+  },
+  cyclic: {
+    summary: "Three services in one cycle, a domain module reaching into infrastructure, and an orphan report job. Health 74 of 100 after cycle, violation, and orphan deductions.",
+    stats: { modules: 7, edges: 7, cycles: 1, violations: 1, score: 74 },
+    nodes: [
+      ["src/api/gateway.rs", 3, "presentation", "entry"],
+      ["src/application/billing.rs", 2, "application", "cycle"],
+      ["src/application/notify.rs", 2, "application", "cycle"],
+      ["src/application/report.rs", 2, "application", "orphan"],
+      ["src/application/users.rs", 2, "application", "cycle"],
+      ["src/domain/invoice.rs", 1, "domain", ""],
+      ["src/infrastructure/db.rs", 0, "infrastructure", ""]
+    ],
+    edges: [
+      ["src/api/gateway.rs", "src/application/billing.rs"],
+      ["src/application/billing.rs", "src/application/users.rs"],
+      ["src/application/users.rs", "src/application/notify.rs"],
+      ["src/application/notify.rs", "src/application/billing.rs"],
+      ["src/application/billing.rs", "src/domain/invoice.rs"],
+      ["src/domain/invoice.rs", "src/infrastructure/db.rs"],
+      ["src/application/report.rs", "src/domain/invoice.rs"]
+    ],
+    hotspots: [
+      ["src/application/billing.rs", 22.0, "Inside a three module cycle with fan-in 2 and fan-out 2."],
+      ["src/domain/invoice.rs", 14.0, "2 modules depend on it and it reaches into infrastructure from the domain layer."],
+      ["src/application/notify.rs", 15.0, "Inside the billing, users, and notify cycle."]
+    ]
+  }
+};
+
+var current = "planted";
+
+function esc(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function shortName(path) {
+  var parts = path.split("/");
+  return parts.length > 2 ? parts.slice(-2).join("/") : path;
+}
+
+function renderGraph(preset, highlightCycles) {
+  var rows = {};
+  preset.nodes.forEach(function (node) {
+    if (!rows[node[1]]) rows[node[1]] = [];
+    rows[node[1]].push(node);
+  });
+  var depths = Object.keys(rows).map(Number).sort(function (a, b) { return b - a; });
+  var maxCols = Math.max.apply(null, depths.map(function (d) { return rows[d].length; }));
+  var nodeW = 196, nodeH = 38, gapX = 16, gapY = 52, margin = 18;
+  var width = margin * 2 + maxCols * nodeW + (maxCols - 1) * gapX;
+  var height = margin * 2 + depths.length * (nodeH + gapY);
+  var pos = {};
+  depths.forEach(function (depth, rowIdx) {
+    var row = rows[depth];
+    var rowWidth = row.length * nodeW + (row.length - 1) * gapX;
+    var startX = (width - rowWidth) / 2;
+    var y = margin + rowIdx * (nodeH + gapY);
+    row.forEach(function (node, col) {
+      pos[node[0]] = [startX + col * (nodeW + gapX), y];
+    });
+  });
+  var cycleSet = {};
+  preset.nodes.forEach(function (node) { if (node[3] === "cycle") cycleSet[node[0]] = true; });
+
+  var svg = '<svg viewBox="0 0 ' + width + " " + height + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
+  svg += '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#5b6b8c"/></marker>';
+  svg += '<marker id="arrowCycle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#c0392b"/></marker></defs>';
+  depths.forEach(function (depth, rowIdx) {
+    var y = margin + rowIdx * (nodeH + gapY);
+    svg += '<text x="' + margin + '" y="' + (y - 7) + '" font-size="11" fill="#55618a">depth ' + depth + "</text>";
+  });
+  preset.edges.forEach(function (edge) {
+    var a = pos[edge[0]], b = pos[edge[1]];
+    if (!a || !b) return;
+    var cycleEdge = cycleSet[edge[0]] && cycleSet[edge[1]];
+    var dim = highlightCycles && !cycleEdge;
+    svg += '<line x1="' + (a[0] + nodeW / 2) + '" y1="' + (a[1] + nodeH) + '" x2="' + (b[0] + nodeW / 2) + '" y2="' + b[1] +
+      '" stroke="' + (cycleEdge ? "#c0392b" : "#5b6b8c") + '" stroke-width="' + (cycleEdge ? 2.2 : 1.2) +
+      '" opacity="' + (dim ? 0.12 : 0.8) + '" marker-end="url(#' + (cycleEdge ? "arrowCycle" : "arrow") + ')"/>';
+  });
+  preset.nodes.forEach(function (node) {
+    var p = pos[node[0]];
+    var fill = "#ffffff", stroke = "#8ea2c9";
+    if (node[3] === "cycle") { fill = "#fdecea"; stroke = "#c0392b"; }
+    if (node[3] === "entry") { fill = "#eafaf1"; stroke = "#1e8449"; }
+    var dim = highlightCycles && node[3] !== "cycle";
+    svg += '<g opacity="' + (dim ? 0.25 : 1) + '"><rect x="' + p[0] + '" y="' + p[1] + '" width="' + nodeW + '" height="' + nodeH +
+      '" rx="9" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.6"/>' +
+      '<text x="' + (p[0] + nodeW / 2) + '" y="' + (p[1] + nodeH / 2 + 4) + '" text-anchor="middle" font-size="11.5" ' +
+      'font-family="ui-monospace, monospace" fill="#141b34">' + esc(shortName(node[0])) + "</text>" +
+      "<title>" + esc(node[0]) + " (" + esc(node[2]) + ")</title></g>";
+  });
+  svg += "</svg>";
+  document.getElementById("graph").innerHTML = svg;
+}
+
+function render(presetName) {
+  current = presetName;
+  var preset = PRESETS[presetName];
+  document.querySelectorAll(".preset").forEach(function (button) {
+    button.setAttribute("aria-pressed", button.dataset.preset === presetName ? "true" : "false");
+  });
+  document.getElementById("preset-summary").textContent = preset.summary;
+  document.getElementById("stat-modules").textContent = preset.stats.modules;
+  document.getElementById("stat-edges").textContent = preset.stats.edges;
+  document.getElementById("stat-cycles").textContent = preset.stats.cycles;
+  document.getElementById("stat-violations").textContent = preset.stats.violations;
+  document.getElementById("stat-score").textContent = preset.stats.score;
+  renderGraph(preset, document.getElementById("highlight-cycles").checked);
+
+  var maxScore = Math.max.apply(null, preset.hotspots.map(function (h) { return h[1]; }));
+  document.getElementById("hotspots").innerHTML = preset.hotspots.map(function (hotspot) {
+    var pct = Math.round((hotspot[1] / maxScore) * 100);
+    return '<div class="hotspot"><code>' + esc(hotspot[0]) + '</code> <span class="score">' +
+      hotspot[1].toFixed(1) + '</span><div class="bar" role="img" aria-label="hotspot score ' +
+      hotspot[1].toFixed(1) + '"><span style="width:' + pct + '%"></span></div><p class="why">' +
+      esc(hotspot[2]) + "</p></div>";
+  }).join("");
+
+  var layerCounts = {};
+  preset.nodes.forEach(function (node) { layerCounts[node[2]] = (layerCounts[node[2]] || 0) + 1; });
+  var order = ["presentation", "application", "domain", "infrastructure", "unclassified"];
+  document.getElementById("layers").innerHTML = order.filter(function (layer) {
+    return layerCounts[layer];
+  }).map(function (layer) {
+    var count = layerCounts[layer];
+    var pct = Math.round((count / preset.nodes.length) * 100);
+    return '<div class="layer-row"><span>' + esc(layer) + '</span><div class="bar" role="img" aria-label="' +
+      count + " of " + preset.nodes.length + ' modules"><span style="width:' + pct + '%"></span></div><span>' +
+      count + "</span></div>";
+  }).join("");
+
+  renderModules();
+}
+
+function renderModules() {
+  var preset = PRESETS[current];
+  var query = document.getElementById("module-search").value.trim().toLowerCase();
+  var rows = preset.nodes.filter(function (node) {
+    return !query || node[0].toLowerCase().indexOf(query) >= 0 || node[2].indexOf(query) >= 0;
+  });
+  document.getElementById("module-count").textContent =
+    rows.length + " of " + preset.nodes.length + " modules shown";
+  document.getElementById("module-rows").innerHTML = rows.map(function (node) {
+    var flag = node[3] ? '<span class="pill ' + (node[3] === "isolated" ? "orphan" : node[3]) + '">' + esc(node[3]) + "</span>" : "";
+    return "<tr><td><code>" + esc(node[0]) + "</code></td><td>" + node[1] +
+      '</td><td><span class="pill layer">' + esc(node[2]) + "</span></td><td>" + flag + "</td></tr>";
+  }).join("");
+}
+
+document.querySelectorAll(".preset").forEach(function (button) {
+  button.addEventListener("click", function () { render(button.dataset.preset); });
+});
+document.getElementById("highlight-cycles").addEventListener("change", function () {
+  renderGraph(PRESETS[current], this.checked);
+});
+document.getElementById("module-search").addEventListener("input", renderModules);
+render("planted");
+</script>
+</body>
+</html>
